@@ -14,6 +14,12 @@ header{padding:20px 14px 16px;text-align:center;font-weight:900;font-size:34px;l
 .m{max-width:80%;padding:8px 12px;border-radius:16px;background:rgba(0,213,255,.12);border:1px solid #00d5ff33;align-self:flex-start;word-wrap:break-word}
 .m.me{align-self:flex-end;background:linear-gradient(135deg,#00b4e6,#0066cc);border-color:#00d5ff}
 .n{font-size:11px;opacity:.7;margin-bottom:2px}
+.r{display:flex;gap:8px;align-items:flex-end;align-self:flex-start;max-width:88%}
+.r.me{align-self:flex-end;flex-direction:row-reverse}
+.r .m{max-width:none}
+.av{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #00d5ff;box-shadow:0 0 8px #00d5ff88;flex:none;background:#071a33;display:flex;align-items:center;justify-content:center;font-weight:900;color:#00d5ff}
+#me{position:absolute;top:14px;left:12px;width:44px;height:44px;cursor:pointer}
+header{position:relative}
 form{display:flex;gap:10px;padding:10px;background:rgba(3,10,28,.8);border-top:1px solid #00d5ff44;align-items:center}
 input{flex:1;padding:13px 16px;border-radius:24px;border:1.5px solid #00d5ff88;background:#071a33;color:#fff;font-size:16px;outline:none;box-shadow:0 0 12px #00d5ff22 inset}
 input::placeholder{color:#7fb6cc}
@@ -23,12 +29,11 @@ button:active{transform:scale(.92)}
 </style>
 </head>
 <body>
-<header>WhatsApp M</header>
+<header>WhatsApp M<img id="me" class="av" alt=""></header><input type="file" id="pf" accept="image/*" hidden>
 <div id="msgs"></div>
-<form id="f"><input id="t" placeholder="اكتب رسالة..." autocomplete="off"><button>&#10148;</button></form>
-<script type="module">
+<form id="f"><input id="t" placeholder="اكتب رسالة..." autocomplete="off"><button>&#10148;</button></form><script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app = initializeApp({
   apiKey: "AIzaSyBnV4O1F2hcpi46U0tlU88ivxFy-R39Zew",
   authDomain: "whatsapp-m-44c19.firebaseapp.com",
@@ -37,21 +42,44 @@ const app = initializeApp({
   messagingSenderId: "196834970812",
   appId: "1:196834970812:web:bfd047e401c21c68c714b9"
 });
-const db = getFirestore(app);
+const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
 let name = localStorage.getItem("chatname");
 while(!name){ name = (prompt("اكتب اسمك") || "").trim(); }
 localStorage.setItem("chatname", name);
+const me = document.getElementById("me"), pf = document.getElementById("pf");
+function showMe(){ const p = localStorage.getItem("chatphoto"); if(p){ me.src = p; } else { me.removeAttribute("src"); } }
+showMe();
+me.onclick = () => pf.click();
+pf.onchange = () => {
+  const f = pf.files[0]; if(!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas"); c.width = c.height = 72;
+    const x = c.getContext("2d");
+    const s = Math.min(img.width, img.height);
+    x.drawImage(img, (img.width-s)/2, (img.height-s)/2, s, s, 0, 0, 72, 72);
+    localStorage.setItem("chatphoto", c.toDataURL("image/jpeg", .7));
+    showMe();
+  };
+  img.src = URL.createObjectURL(f);
+};
+if(!localStorage.getItem("chatphoto")){ setTimeout(()=>{ if(confirm("تحب تحط صورتك؟")) pf.click(); }, 400); }
 const box = document.getElementById("msgs");
-const q = query(collection(db,"messages"), orderBy("time","asc"), limit(200));
+const q = query(collection(db,"messages"), orderBy("time","asc"));
 onSnapshot(q, snap => {
   box.innerHTML = "";
   snap.forEach(d => {
     const m = d.data();
-    const el = document.createElement("div");
-    el.className = "m" + (m.name === name ? " me" : "");
+    const mine = m.name === name;
+    const row = document.createElement("div"); row.className = "r" + (mine ? " me" : "");
+    let av;
+    if(m.photo){ av = document.createElement("img"); av.src = m.photo; }
+    else { av = document.createElement("div"); av.textContent = (m.name||"?")[0]; }
+    av.className = "av";
+    const el = document.createElement("div"); el.className = "m" + (mine ? " me" : "");
     const n = document.createElement("div"); n.className = "n"; n.textContent = m.name;
     const t = document.createElement("div"); t.textContent = m.text;
-    el.append(n, t); box.appendChild(el);
+    el.append(n, t); row.append(av, el); box.appendChild(row);
   });
   box.scrollTop = box.scrollHeight;
 });
@@ -61,7 +89,8 @@ document.getElementById("f").addEventListener("submit", async e => {
   const text = i.value.trim();
   if(!text) return;
   i.value = "";
-  await addDoc(collection(db,"messages"), {name, text, time: serverTimestamp()});
+  const photo = localStorage.getItem("chatphoto") || "";
+  addDoc(collection(db,"messages"), {name, text, photo, time: serverTimestamp()});
 });
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}</script>
