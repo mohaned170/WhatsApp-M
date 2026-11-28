@@ -1,0 +1,12 @@
+{
+  "name": "شات مهند",
+  "short_name": "B",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#030a1c",
+  "theme_color": "#030a1c",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": []
+}
