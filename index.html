@@ -78,6 +78,7 @@ const rb = document.getElementById("rb"), rt = document.getElementById("rt");
 function showReply(){ if(reply){ rt.textContent = "رد على " + reply.name + ": " + reply.text; rb.style.display = "flex"; } else { rb.style.display = "none"; } }
 document.getElementById("rx").onclick = () => { reply = null; showReply(); };
 function send(extra){
+  if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
   const photo = localStorage.getItem("chatphoto") || "";
   const d = {name, photo, time: serverTimestamp(), ...extra};
   if(reply) d.reply = reply;
@@ -106,6 +107,7 @@ mic.onclick = async () => {
   }catch(err){ alert("لازم تسمح بالميكروفون"); }
 };
 const q = query(collection(db,"messages"), orderBy("time","asc"));
+let first = true;
 onSnapshot(q, snap => {
   box.innerHTML = "";
   snap.forEach(d => {
@@ -126,6 +128,15 @@ onSnapshot(q, snap => {
     row.append(av, el); box.appendChild(row);
   });
   box.scrollTop = box.scrollHeight;
+  if(!first && "Notification" in window && Notification.permission === "granted"){
+    snap.docChanges().forEach(c => {
+      if(c.type === "added" && !c.doc.metadata.hasPendingWrites){
+        const m = c.doc.data();
+        if(m.name !== name){ navigator.serviceWorker.ready.then(r => r.showNotification(m.name, {body: m.audio ? "🎤 رسالة صوتية" : m.text, icon: m.photo || "icon.svg", tag: "wm"})); }
+      }
+    });
+  }
+  first = false;
 });
 document.getElementById("f").addEventListener("submit", async e => {
   e.preventDefault();
