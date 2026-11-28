@@ -1,12 +1,13 @@
 {
-  "name": "شات مهند",
-  "short_name": "B",
+  "name": "WhatsApp M",
+  "short_name": "WhatsApp M",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#030a1c",
   "theme_color": "#030a1c",
-  "lang": "ar",
-  "dir": "rtl",
-  "icons": []
+  "icons": [
+    {"src": "IMG_20261128_232636_237.jpg", "sizes": "192x192", "type": "image/jpeg", "purpose": "any"},
+    {"src": "IMG_20261128_232639_740.jpg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any"}
+  ]
 }
