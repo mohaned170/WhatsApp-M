@@ -34,15 +34,40 @@ button:active{transform:scale(.92)}
 #rb span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #rb b{width:30px;height:30px;font-size:16px;background:#0000;box-shadow:none;color:#fff}
 audio{height:34px;max-width:200px}
+.v{display:none;flex:1;flex-direction:column;min-height:0}
+.v.on{display:flex}
+#auth{justify-content:center;padding:24px;gap:12px}
+#auth input{flex:none;width:100%}
+#auth .big{width:100%;height:50px;border-radius:26px;font-size:17px}
+#ab{background:none;border:none;color:#00d5ff;width:auto;height:auto;font-size:14px;box-shadow:none}
+#err{color:#ff7a7a;font-size:13px;min-height:16px;text-align:center}
+#list{overflow-y:auto}
+.ci{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #00d5ff22;cursor:pointer}
+.ci:active{background:#00d5ff22}.ci b{font-size:16px}.ci small{display:block;opacity:.6;font-size:12px}
+#back{position:absolute;top:18px;right:12px;width:40px;height:40px;font-size:20px;background:none;box-shadow:none;color:#00d5ff}
+#title{font-size:26px}
 </style>
 </head>
 <body>
-<header>WhatsApp M<img id="me" class="av" alt=""></header><input type="file" id="pf" accept="image/*" hidden>
+<header id="hd"><span id="title">WhatsApp M</span><img id="me" class="av" alt=""><button id="back" style="display:none">&#10140;</button></header><input type="file" id="pf" accept="image/*" hidden>
+<div id="auth" class="v on">
+<input id="an" placeholder="الاسم (للتسجيل الجديد)">
+<input id="ap" type="tel" placeholder="رقم التليفون">
+<input id="aw" type="password" placeholder="الباسورد (6 حروف على الأقل)">
+<div id="err"></div>
+<button class="big" id="go">دخول</button>
+<button id="ab">معنديش حساب، سجل حساب جديد</button>
+</div>
+<div id="list" class="v"></div>
+<div id="chat" class="v">
 <div id="msgs"></div>
 <div id="rb"><span id="rt"></span><b id="rx">&#10005;</b></div>
-<form id="f"><button type="button" id="mic">&#127908;</button><input id="t" placeholder="اكتب رسالة..." autocomplete="off"><button>&#10148;</button></form><script type="module">
+<form id="f"><button type="button" id="mic">&#127908;</button><input id="t" placeholder="اكتب رسالة..." autocomplete="off"><button>&#10148;</button></form>
+</div>
+<script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, setDoc, getDoc, updateDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 const app = initializeApp({
   apiKey: "AIzaSyBnV4O1F2hcpi46U0tlU88ivxFy-R39Zew",
   authDomain: "whatsapp-m-44c19.firebaseapp.com",
@@ -52,40 +77,80 @@ const app = initializeApp({
   appId: "1:196834970812:web:bfd047e401c21c68c714b9"
 });
 const db = initializeFirestore(app, {experimentalForceLongPolling: true, localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
-let name = localStorage.getItem("chatname");
-while(!name){ name = (prompt("اكتب اسمك") || "").trim(); }
-localStorage.setItem("chatname", name);
-const me = document.getElementById("me"), pf = document.getElementById("pf");
-function showMe(){ const p = localStorage.getItem("chatphoto"); if(p){ me.src = p; } else { me.removeAttribute("src"); } }
-showMe();
+const auth = getAuth(app);
+const $ = id => document.getElementById(id);
+let isNew = false, uid = null, name = "", photo = "", unsub = null, usersUnsub = null;
+let admin = localStorage.getItem("adm") === "1";
+function show(v){ ["auth","list","chat"].forEach(x => $(x).classList.toggle("on", x === v)); $("back").style.display = v === "chat" ? "flex" : "none"; $("me").style.display = v === "list" ? "flex" : "none"; if(v !== "chat") $("title").textContent = "WhatsApp M"; }
+$("ab").onclick = () => { isNew = !isNew; $("an").style.display = isNew ? "block" : "none"; $("go").textContent = isNew ? "تسجيل حساب" : "دخول"; $("ab").textContent = isNew ? "عندي حساب، دخول" : "معنديش حساب، سجل حساب جديد"; };
+$("an").style.display = "none";
+const mail = p => p.replace(/\D/g,"") + "@wam.app";
+$("go").onclick = async () => {
+  const p = $("ap").value.trim(), w = $("aw").value, n = $("an").value.trim();
+  $("err").textContent = "";
+  if(p.replace(/\D/g,"").length < 6 || w.length < 6 || (isNew && !n)){ $("err").textContent = "كمل البيانات (الباسورد 6 على الأقل)"; return; }
+  try{
+    if(isNew){
+      const c = await createUserWithEmailAndPassword(auth, mail(p), w);
+      await setDoc(doc(db,"users",c.user.uid), {name:n, phone:p, photo:"", time: serverTimestamp()});
+    } else { await signInWithEmailAndPassword(auth, mail(p), w); }
+  }catch(e){ const m = {"auth/email-already-in-use":"الرقم ده مسجل قبل كده","auth/invalid-credential":"الرقم أو الباسورد غلط","auth/weak-password":"الباسورد ضعيف","auth/operation-not-allowed":"تسجيل الدخول مش مفعل في Firebase"};
+    $("err").textContent = m[e.code] || e.code;
+  }
+};
+onAuthStateChanged(auth, async u => {
+  if(!u){ uid = null; show("auth"); if(usersUnsub) usersUnsub(); return; }
+  uid = u.uid;
+  let s = await getDoc(doc(db,"users",uid));
+  if(!s.exists()){ await setDoc(doc(db,"users",uid), {name: u.email.split("@")[0], phone: u.email.split("@")[0], photo:"", time: serverTimestamp()}); s = await getDoc(doc(db,"users",uid)); }
+  name = s.data().name; photo = s.data().photo || "";
+  showMe(); show("list"); loadList();
+});
+const me = $("me"), pf = $("pf");
+function showMe(){ if(photo){ me.src = photo; } else { me.removeAttribute("src"); } }
 me.onclick = () => pf.click();
 pf.onchange = () => {
   const f = pf.files[0]; if(!f) return;
   const img = new Image();
-  img.onload = () => {
+  img.onload = async () => {
     const c = document.createElement("canvas"); c.width = c.height = 72;
-    const x = c.getContext("2d");
-    const s = Math.min(img.width, img.height);
+    const x = c.getContext("2d"); const s = Math.min(img.width, img.height);
     x.drawImage(img, (img.width-s)/2, (img.height-s)/2, s, s, 0, 0, 72, 72);
-    localStorage.setItem("chatphoto", c.toDataURL("image/jpeg", .7));
-    showMe();
+    photo = c.toDataURL("image/jpeg", .7); showMe();
+    await updateDoc(doc(db,"users",uid), {photo});
   };
   img.src = URL.createObjectURL(f);
 };
-if(!localStorage.getItem("chatphoto")){ setTimeout(()=>{ if(confirm("تحب تحط صورتك؟")) pf.click(); }, 400); }
-const box = document.getElementById("msgs");let reply = null;
-const rb = document.getElementById("rb"), rt = document.getElementById("rt");
+function avatar(p, n){ let av; if(p){ av = document.createElement("img"); av.src = p; } else { av = document.createElement("div"); av.textContent = (n||"?")[0]; } av.className = "av"; return av; }
+function loadList(){
+  if(usersUnsub) usersUnsub();
+  usersUnsub = onSnapshot(collection(db,"users"), snap => {
+    const L = $("list"); L.innerHTML = "";
+    const add = (n, sub, p, cb) => { const r = document.createElement("div"); r.className = "ci"; const t = document.createElement("div"); t.innerHTML = "<b></b><small></small>"; t.querySelector("b").textContent = n; t.querySelector("small").textContent = sub; r.append(avatar(p,n), t); r.onclick = cb; L.append(r); };
+    add("الشات العام", "كل الناس", "", () => openChat("messages", "الشات العام"));
+    snap.forEach(d => { if(d.id === uid) return; const u = d.data(); add(u.name, u.phone, u.photo, () => openChat("chats/" + [uid, d.id].sort().join("_") + "/msgs", u.name)); });
+    const o = document.createElement("div"); o.className = "ci"; o.innerHTML = "<small>تسجيل خروج</small>"; o.onclick = () => signOut(auth); L.append(o);
+  });
+}
+const box = $("msgs");
+let reply = null, path = "messages";
+const rb = $("rb"), rt = $("rt");
 function showReply(){ if(reply){ rt.textContent = "رد على " + reply.name + ": " + reply.text; rb.style.display = "flex"; } else { rb.style.display = "none"; } }
-document.getElementById("rx").onclick = () => { reply = null; showReply(); };
+$("rx").onclick = () => { reply = null; showReply(); };
+$("back").onclick = () => { if(unsub) unsub(); unsub = null; show("list"); };
+$("hd").addEventListener("click", e => {
+  if(e.target.closest("button") || e.target.id === "me") return;
+  if(++taps >= 3){ taps = 0; const c = prompt("كلمة السر"); if(c) sha(c.trim()).then(x => { if(x === "f68805aeba311935c6f98e86b1fdd69e34956ff126b77b6dca1b59192275a5f0"){ localStorage.setItem("adm","1"); location.reload(); } else alert("غلط"); }); }
+});
+let taps = 0;
+async function sha(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join(""); }
 function send(extra){
-  if("Notification" in window && Notification.permission==="default") Notification.requestPermission();
-  const photo = localStorage.getItem("chatphoto") || "";
-  const d = {name, photo, time: serverTimestamp(), ...extra};
+  if("Notification" in window && Notification.permission==="default") Notification.requestPermission();const d = {name, uid, photo, time: serverTimestamp(), ...extra};
   if(reply) d.reply = reply;
   reply = null; showReply();
-  addDoc(collection(db,"messages"), d);
+  addDoc(collection(db, path), d);
 }
-const mic = document.getElementById("mic");
+const mic = $("mic");
 let rec = null, chunks = [], stopT = null;
 mic.onclick = async () => {
   if(rec){ rec.stop(); return; }
@@ -106,52 +171,44 @@ mic.onclick = async () => {
     stopT = setTimeout(() => rec && rec.stop(), 30000);
   }catch(err){ alert("لازم تسمح بالميكروفون"); }
 };
-const q = query(collection(db,"messages"), orderBy("time","asc"));
-let admin = localStorage.getItem("adm") === "1";
-async function sha(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join(""); }
-let taps = 0;
-document.querySelector("header").addEventListener("click", e => {
-  if(e.target.id === "me") return;
-  if(++taps >= 3){ taps = 0; const c = prompt("كلمة السر"); if(c) sha(c.trim()).then(x => { if(x === "f68805aeba311935c6f98e86b1fdd69e34956ff126b77b6dca1b59192275a5f0"){ localStorage.setItem("adm","1"); location.reload(); } else alert("غلط"); }); }
-});let first = true;
-onSnapshot(q, snap => {
-  box.innerHTML = "";
-  snap.forEach(d => {
-    const m = d.data();
-    const mine = m.name === name;
-    const row = document.createElement("div"); row.className = "r" + (mine ? " me" : "");
-    let av;
-    if(m.photo){ av = document.createElement("img"); av.src = m.photo; }
-    else { av = document.createElement("div"); av.textContent = (m.name||"?")[0]; }
-    av.className = "av";
-    const el = document.createElement("div"); el.className = "m" + (mine ? " me" : "");
-    const n = document.createElement("div"); n.className = "n"; n.textContent = m.name;
-    if(m.reply){ const qq = document.createElement("div"); qq.className = "q"; qq.textContent = m.reply.name + ": " + m.reply.text; el.append(qq); }
-    if(mine || admin){ const x = document.createElement("span"); x.textContent = "  🗑"; x.style.cursor = "pointer"; x.onclick = ev => { ev.stopPropagation(); if(confirm("تمسح الرسالة؟")) deleteDoc(doc(db,"messages",d.id)); }; n.append(x); }
-    el.append(n);
-    if(m.audio){ const a = document.createElement("audio"); a.controls = true; a.src = m.audio; el.append(a); }
-    else { const t = document.createElement("div"); t.textContent = m.text; el.append(t); }
-    el.onclick = ev => { if(ev.target.tagName === "AUDIO") return; reply = {name: m.name, text: m.audio ? "🎤 رسالة صوتية" : (m.text||"").slice(0,60)}; showReply(); };
-    row.append(av, el); box.appendChild(row);
-  });
-  box.scrollTop = box.scrollHeight;
-  if(!first && "Notification" in window && Notification.permission === "granted"){
-    snap.docChanges().forEach(c => {
-      if(c.type === "added" && !c.doc.metadata.hasPendingWrites){
-        const m = c.doc.data();
-        if(m.name !== name){ navigator.serviceWorker.ready.then(r => r.showNotification(m.name, {body: m.audio ? "🎤 رسالة صوتية" : m.text, icon: m.photo || "icon.svg", tag: "wm"})); }
-      }
+function openChat(p, title){
+  path = p; reply = null; showReply(); box.innerHTML = ""; $("title").textContent = title; show("chat");
+  if(unsub) unsub();
+  let first = true;
+  unsub = onSnapshot(query(collection(db,p), orderBy("time","asc")), snap => {
+    box.innerHTML = "";
+    snap.forEach(d => {
+      const m = d.data();
+      const mine = m.uid ? m.uid === uid : m.name === name;
+      const row = document.createElement("div"); row.className = "r" + (mine ? " me" : "");
+      const av = avatar(m.photo, m.name);
+      const el = document.createElement("div"); el.className = "m" + (mine ? " me" : "");
+      const n = document.createElement("div"); n.className = "n"; n.textContent = m.name;
+      if(m.reply){ const qq = document.createElement("div"); qq.className = "q"; qq.textContent = m.reply.name + ": " + m.reply.text; el.append(qq); }
+      if(mine || admin){ const x = document.createElement("span"); x.textContent = "  🗑"; x.style.cursor = "pointer"; x.onclick = ev => { ev.stopPropagation(); if(confirm("تمسح الرسالة؟")) deleteDoc(doc(db,p,d.id)); }; n.append(x); }
+      el.append(n);
+      if(m.audio){ const a = document.createElement("audio"); a.controls = true; a.src = m.audio; el.append(a); }
+      else { const t = document.createElement("div"); t.textContent = m.text; el.append(t); }
+      el.onclick = ev => { if(ev.target.tagName === "AUDIO") return; reply = {name: m.name, text: m.audio ? "🎤 رسالة صوتية" : (m.text||"").slice(0,60)}; showReply(); };
+      row.append(av, el); box.appendChild(row);
     });
-  }
-  first = false;
-});
-document.getElementById("f").addEventListener("submit", async e => {
+    box.scrollTop = box.scrollHeight;
+    if(!first && "Notification" in window && Notification.permission === "granted"){
+      snap.docChanges().forEach(c => {
+        if(c.type === "added" && !c.doc.metadata.hasPendingWrites){
+          const m = c.doc.data();
+          if(m.uid !== uid && m.name !== name){ navigator.serviceWorker.ready.then(r => r.showNotification(m.name, {body: m.audio ? "🎤 رسالة صوتية" : m.text, icon: m.photo || "icon.svg", tag: "wm"})); }
+        }
+      });
+    }
+    first = false;
+  });
+}
+$("f").addEventListener("submit", e => {
   e.preventDefault();
-  const i = document.getElementById("t");
-  const text = i.value.trim();
+  const i = $("t"); const text = i.value.trim();
   if(!text) return;
-  i.value = "";
-  send({text});
+  i.value = ""; send({text});
 });
 </script>
 <script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}</script>
