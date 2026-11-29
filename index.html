@@ -42,7 +42,7 @@ audio{height:34px;max-width:200px}
 <div id="rb"><span id="rt"></span><b id="rx">&#10005;</b></div>
 <form id="f"><button type="button" id="mic">&#127908;</button><input id="t" placeholder="اكتب رسالة..." autocomplete="off"><button>&#10148;</button></form><script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, addDoc, deleteDoc, doc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const app = initializeApp({
   apiKey: "AIzaSyBnV4O1F2hcpi46U0tlU88ivxFy-R39Zew",
   authDomain: "whatsapp-m-44c19.firebaseapp.com",
@@ -107,7 +107,13 @@ mic.onclick = async () => {
   }catch(err){ alert("لازم تسمح بالميكروفون"); }
 };
 const q = query(collection(db,"messages"), orderBy("time","asc"));
-let first = true;
+let admin = localStorage.getItem("adm") === "1";
+async function sha(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2,"0")).join(""); }
+let taps = 0;
+document.querySelector("header").addEventListener("click", e => {
+  if(e.target.id === "me") return;
+  if(++taps >= 3){ taps = 0; const c = prompt("كلمة السر"); if(c) sha(c.trim()).then(x => { if(x === "f68805aeba311935c6f98e86b1fdd69e34956ff126b77b6dca1b59192275a5f0"){ localStorage.setItem("adm","1"); location.reload(); } else alert("غلط"); }); }
+});let first = true;
 onSnapshot(q, snap => {
   box.innerHTML = "";
   snap.forEach(d => {
@@ -121,6 +127,7 @@ onSnapshot(q, snap => {
     const el = document.createElement("div"); el.className = "m" + (mine ? " me" : "");
     const n = document.createElement("div"); n.className = "n"; n.textContent = m.name;
     if(m.reply){ const qq = document.createElement("div"); qq.className = "q"; qq.textContent = m.reply.name + ": " + m.reply.text; el.append(qq); }
+    if(mine || admin){ const x = document.createElement("span"); x.textContent = "  🗑"; x.style.cursor = "pointer"; x.onclick = ev => { ev.stopPropagation(); if(confirm("تمسح الرسالة؟")) deleteDoc(doc(db,"messages",d.id)); }; n.append(x); }
     el.append(n);
     if(m.audio){ const a = document.createElement("audio"); a.controls = true; a.src = m.audio; el.append(a); }
     else { const t = document.createElement("div"); t.textContent = m.text; el.append(t); }
