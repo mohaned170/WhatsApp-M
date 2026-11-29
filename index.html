@@ -51,7 +51,7 @@ const app = initializeApp({
   messagingSenderId: "196834970812",
   appId: "1:196834970812:web:bfd047e401c21c68c714b9"
 });
-const db = initializeFirestore(app, {localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
+const db = initializeFirestore(app, {experimentalForceLongPolling: true, localCache: persistentLocalCache({tabManager: persistentMultipleTabManager()})});
 let name = localStorage.getItem("chatname");
 while(!name){ name = (prompt("اكتب اسمك") || "").trim(); }
 localStorage.setItem("chatname", name);
